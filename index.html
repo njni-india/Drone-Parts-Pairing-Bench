@@ -34,7 +34,7 @@ try{var t=localStorage.getItem('njni-theme');if(t)document.documentElement.datas
 }
 *{box-sizing:border-box}
 html,body{margin:0}
-body{font:400 13.5px/1.6 var(--f-b);background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+body{font:400 14px/1.55 var(--f-b);background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
 .num{font-variant-numeric:tabular-nums}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button,select,input{font:inherit;color:inherit}
@@ -95,7 +95,7 @@ section{min-width:0}
 .stat{border-top:1px solid var(--line);padding-top:10px;position:relative}
 .stat::before{content:"";position:absolute;top:-1px;left:0;width:24px;height:2px;background:var(--accent)}
 .stat span{display:block;color:var(--mut);font-size:12px}
-.stat b{display:block;font:500 clamp(18px,2.2vw,24px)/1.2 var(--f-d);letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-top:4px;overflow-wrap:anywhere}
+.stat b{display:block;font:500 clamp(18px,2vw,22px)/1.2 var(--f-d);letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-top:4px;overflow-wrap:anywhere}
 .stat small{display:block;color:var(--mut);font-size:11.5px}
 
 /* Controls */
@@ -117,7 +117,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:24px;cursor:point
 .tile{border:1px solid var(--line);border-radius:2px;padding:14px 16px;position:relative;min-width:0}
 .tile::before{content:"";position:absolute;top:-1px;left:0;width:24px;height:2px;background:var(--accent)}
 .tile span{display:block;color:var(--mut);font-size:12px}
-.tile b{display:block;font:500 clamp(18px,2vw,24px)/1.2 var(--f-d);letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:6px 0 2px;overflow-wrap:anywhere}
+.tile b{display:block;font:500 clamp(18px,1.8vw,22px)/1.2 var(--f-d);letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:6px 0 2px;overflow-wrap:anywhere}
 .tile small{color:var(--mut);font-size:11.5px}
 .tile.verdict{display:flex;flex-direction:column;justify-content:center;gap:10px}
 .vpill{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:2px;font:500 15px var(--f-d);letter-spacing:-.01em;background:var(--ok-bg);color:var(--ok);width:fit-content}
@@ -125,7 +125,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:24px;cursor:point
 .vpill.amb{background:var(--warn-bg);color:var(--warn)}
 .vpill.red{background:var(--crit-bg);color:var(--crit)}
 .flags{margin-top:14px;border-top:1px solid var(--line)}
-.flag{position:relative;padding:10px 0 10px 16px;border-bottom:1px solid var(--line);font-size:13px;color:var(--ink2)}
+.flag{position:relative;padding:10px 0 10px 16px;border-bottom:1px solid var(--line);font-size:13.5px;color:var(--ink2)}
 .flag::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;background:var(--mut)}
 .flag.grn::before{background:var(--accent)}.flag.amb::before{background:var(--warn)}.flag.red::before{background:var(--crit)}
 .flag:last-child{border-bottom:0}
@@ -153,6 +153,7 @@ td.amb{background:var(--warn-bg);color:var(--warn)}
 td.grn{background:var(--ok-bg);color:var(--ok)}
 .best{display:flex;align-items:center;gap:10px;margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:2px;font-size:13px}
 .best b{font-weight:600}
+.best .btn{margin-left:auto;flex:none}
 
 /* Advanced and model */
 details{border:1px solid var(--line);border-radius:2px;background:var(--panel)}
@@ -601,11 +602,12 @@ function render(){
     : ev.status==='amb' ? 'Fly with care'
     : 'Not safe to fly';
 
+  const cause=ev.checks.find(x=>x[0]==='red')||ev.checks.find(x=>x[0]==='amb');
   $('tiles').innerHTML=[
     tile('Max thrust', (c.nM*full_Tg(c,m,p)).toFixed(0)+' g', 'at 100% throttle'),
     tile('Current draw', ev.thr==null?'—':ev.Ibat_h.toFixed(1)+' A', ev.thr==null?'':`at ${hovTxt} hover`),
     tile('Estimated flight time', ev.thr==null?'—':ev.tf.toFixed(1)+' min', `with ${c.mAh} mAh`),
-    `<div class="tile verdict"><span>Verdict</span><div class="vpill ${vClass}">${vText}</div></div>`
+    `<div class="tile verdict"><span>Verdict</span><div class="vpill ${vClass}">${vText}</div>${cause?`<small>${cause[1]}</small>`:'<small>No issues found.</small>'}</div>`
   ].join('');
 
   $('flags').innerHTML=ev.checks.map(([l,t])=>`<div class="flag ${l}">${t}</div>`).join('');
@@ -623,7 +625,7 @@ function matrixProps(){
   const s=SIZES[+$('sizeSel').value], sf=STYLES[+$('styleSel').value].f, out=[];
   [2,3].forEach(B=>[0.6,0.75,0.9].forEach(r=>{
     const P=+(s.D*r).toFixed(2);
-    out.push({name:`${P}" · ${B}b`, D:s.D, P, B, sf});
+    out.push({name:`${P}" · ${B}b`, D:s.D, P, B, sf, r});
   }));
   return out;
 }
@@ -640,7 +642,7 @@ function renderMatrix(c){
     html+=`<tr class="${mo.name===sel?'sel':''}"><th class="row">${mo.name}</th>`;
     props.forEach(po=>{
       const ev=evalSetup(c,mspec(mo),po);
-      if(ev.status!=='red' && (!best||ev.tf>best.tf)) best={tf:ev.tf,m:mo.name,p:po.name,thr:ev.thr,twr:ev.twr};
+      if(ev.status!=='red' && (!best||ev.tf>best.tf)) best={tf:ev.tf,m:mo.name,p:po.name,thr:ev.thr,twr:ev.twr,mi:MOTORS.indexOf(mo),B:po.B,r:po.r};
       const txt = ev.thr==null ? 'no lift' : `${ev.tf.toFixed(1)}<small>${(ev.thr*100).toFixed(0)}% · ${ev.twr.toFixed(2)}:1</small>`;
       html+=`<td class="cell ${ev.status}">${txt}</td>`;
     });
@@ -651,6 +653,16 @@ function renderMatrix(c){
   $('best').innerHTML = best
     ? `<span>Best pairing: <b>${best.m}</b> with <b>${best.p}</b>, ${best.tf.toFixed(1)} min hover at ${(best.thr*100).toFixed(0)}% throttle, thrust/weight ${best.twr.toFixed(2)}:1.</span>`
     : '<span>No viable pairing in the matrix for these settings.</span>';
+  if(best) $('best').insertAdjacentHTML('beforeend','<button class="btn" id="applyBest" type="button">Apply best match</button><small class="note" style="display:block;width:100%">Hint: the highest flight time that passes every limit. Apply it to set the motor, pitch and blade count.</small>');
+  const ab=$('applyBest'); if(ab) ab.onclick=()=>applyBest(best);
+}
+
+function applyBest(b){
+  if(!b) return;
+  $('motorSel').value=b.mi; applyMotor(b.mi);
+  $('bladeSel').value=b.B;
+  $('pitchSel').value=String(b.r);
+  updateProp(); render();
 }
 
 function drawCharts(c,m,p,Wh){
@@ -679,7 +691,7 @@ function draw(id,xs,markX,series,yLabel,hline){
   const xmin=xs[0], xmax=xs[xs.length-1];
   const X=x=>pad.l+(x-xmin)/(xmax-xmin)*pw;
   const Y=y=>pad.t+ph-(y/ymax)*ph;
-  g.font='10px Inter, system-ui, sans-serif';
+  g.font='11px Inter, system-ui, sans-serif';
   g.lineWidth=1;
   for(let i=0;i<=3;i++){
     const y=pad.t+ph*i/3;
