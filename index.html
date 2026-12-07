@@ -156,6 +156,16 @@ td.grn{background:var(--ok-bg);color:var(--ok)}
 .best b{font-weight:600}
 .best .btn{margin-left:auto;flex:none}
 
+/* Simulations */
+.simtabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.simtabs button{background:transparent;border:1px solid var(--line2);border-radius:2px;padding:6px 10px;font:500 12px var(--f-b);color:var(--ink2);cursor:pointer;min-height:32px}
+.simtabs button:hover{border-color:var(--ink)}
+.simtabs button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.simout .matrix{max-height:none}
+.simout td,.simout th{text-align:right}
+.simout td:first-child,.simout th:first-child{text-align:left}
+.simout p.note{margin:10px 0 0;line-height:1.5}
+
 /* Advanced and model */
 details{border:1px solid var(--line);border-radius:2px;background:var(--panel)}
 details summary{cursor:pointer;padding:16px 20px;list-style:none;display:flex;justify-content:space-between;align-items:center;font:600 15px var(--f-d);letter-spacing:-.01em}
@@ -196,6 +206,7 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;p
       <a href="#setup" data-s="setup">Setup</a>
       <a href="#flight" data-s="flight">Flight point</a>
       <a href="#charts" data-s="charts">Charts</a>
+      <a href="#sims" data-s="sims">Simulations</a>
       <a href="#matrix" data-s="matrix">Matrix</a>
     </nav>
     <div class="navstats">
@@ -253,12 +264,12 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;p
     </section>
 
     <section class="card" id="weight" aria-label="Weight budget">
-      <p class="eyebrow">Weight budget <small>grams per part</small></p>
+      <p class="eyebrow">Weight budget <small>motor, prop, ESC and battery follow the selection</small></p>
       <div class="wgrid">
-        <label class="wf">Motor, each<input id="wMot" type="number" step="0.1"></label>
-        <label class="wf">Prop, each<input id="wProp" type="number" step="0.1"></label>
-        <label class="wf">Battery<input id="wBat" type="number" step="0.1"></label>
-        <label class="wf">ESC<input id="wEsc" type="number" step="0.1"></label>
+        <label class="wf">Motor, each (auto, g)<input id="wMot" type="number" step="0.1" readonly></label>
+        <label class="wf">Prop, each (auto, g)<input id="wProp" type="number" step="0.01" readonly></label>
+        <label class="wf">Battery (auto, g)<input id="wBat" type="number" step="0.1" readonly></label>
+        <label class="wf">ESC, each (auto, g)<input id="wEsc" type="number" step="0.1" readonly></label>
         <label class="wf">Frame, FC, sensors, wiring<input id="wOther" type="number" step="0.1"></label>
       </div>
       <div class="wsum">
@@ -281,6 +292,12 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;p
         <div class="chart"><h3>Efficiency vs throttle <small>%</small></h3><canvas id="c3" role="img" aria-label="Efficiency against throttle"></canvas></div>
         <div class="chart"><h3>Flight time vs throttle <small>min, capped at 60</small></h3><canvas id="c4" role="img" aria-label="Flight time against throttle"></canvas></div>
       </div>
+    </section>
+
+    <section class="card" id="sims" aria-label="Simulations">
+      <p class="eyebrow">05 Simulations <small>pick one; it updates with the setup</small></p>
+      <div class="simtabs" id="simTabs" role="tablist"></div>
+      <div class="simout" id="simOut"></div>
     </section>
 
     <section class="card" id="matrix" aria-label="Pairing matrix">
@@ -361,6 +378,8 @@ const STATORS=[
  ['5010',[330,400],40,0.5,60,1600,80],
  ['6215',[170],30,0.5,70,2400,100]
 ];
+/* Estimated motor mass in grams, by stator class. Replace with weighed values when known. */
+const MOTOR_G={'8520':6,'0802':3,'1103':6,'1104':8,'1404':10,'1806':14,'2204':22,'2207':30,'2306':28,'2407':30,'2806.5':40,'3110':50,'3508':55,'3515':75,'4006':90,'4114':110,'5010':150,'6215':150};
 const MOTORS=[];
 STATORS.forEach(([cls,kvs,rm,i0,maxA,maxW,escA])=>kvs.forEach(kv=>MOTORS.push({name:`${cls} ${kv}KV`,cls,kv,rm,i0,maxA,maxW,escA})));
 
@@ -387,7 +406,7 @@ const BLADES=[1,2,3,4,5,6];
 const STYLES=[{label:'Standard',f:1.0},{label:'High-pitch / racing',f:1.08},{label:'Efficiency / cruise',f:0.93},{label:'Low-noise / thin',f:0.9}];
 
 function applyMotor(i){ const m=MOTORS[i]; $('kv').value=m.kv; $('rm').value=m.rm; $('i0').value=m.i0; $('mA').value=m.maxA; $('mW').value=m.maxW; $('escA').value=m.escA; }
-function applyBat(i){ const b=BATS[i]; $('S').value=b.S; $('mAh').value=b.mAh; $('C').value=b.C; $('rpk').value=b.rpk; $('cellV').value=b.cellV; $('wBat').value=(0.028*b.mAh*b.S).toFixed(1); }
+function applyBat(i){ const b=BATS[i]; $('S').value=b.S; $('mAh').value=b.mAh; $('C').value=b.C; $('rpk').value=b.rpk; $('cellV').value=b.cellV; }
 function updateProp(){
   const s=SIZES[+$('sizeSel').value], v=$('pitchSel').value;
   const r = v==='auto' ? (s.D<3?0.75:0.9) : +v;
@@ -411,7 +430,7 @@ function init(){
   $('nM').value=4; $('auw').value=70; $('auwS').value=70; $('avion').value=0.5;
   $('esc').value=96; $('usable').value=80; $('alt').value=0; $('temp').value=0; $('calib').value=1.0;
   $('thr').value=64;
-  $('wMot').value=4; $('wProp').value=0.8; $('wEsc').value=4; $('wOther').value=21.6; $('wUse').checked=true;
+  $('wOther').value=12; $('wUse').checked=true;
 
   document.querySelectorAll('input,select').forEach(el=>el.addEventListener('input',()=>{
     switch(el.id){
@@ -448,7 +467,7 @@ function onScroll(){
   const h=document.documentElement.scrollHeight-innerHeight;
   $('progress').style.width=(h>0?Math.min(100,scrollY/h*100):0)+'%';
   let active='setup';
-  ['setup','flight','charts','matrix'].forEach(id=>{ if($(id).getBoundingClientRect().top<innerHeight*0.4) active=id; });
+  ['setup','flight','charts','sims','matrix'].forEach(id=>{ if($(id).getBoundingClientRect().top<innerHeight*0.4) active=id; });
   document.querySelectorAll('.navlinks a').forEach(a=>a.classList.toggle('on',a.dataset.s===active));
 }
 
@@ -555,10 +574,16 @@ function evalSetup(c,m,p){
   return res;
 }
 
-function weightTotal(){
-  const n=num('nM');
-  return n*(num('wMot')+num('wProp'))+num('wBat')+num('wEsc')+num('wOther');
+/* Part masses follow the current selection. Estimates from size class, in grams. */
+function propMass(D,B){ const mm=D*25.4; return 0.00023*mm*mm*(0.7+0.1*B); }
+function escMass(a){ return 1.5+0.2*a; }
+function batMass(){ return 0.028*num('mAh')*num('S'); }
+function partsMass(){
+  const cls=MOTORS[+$('motorSel').value].cls, n=num('nM');
+  return {n, mot:MOTOR_G[cls]||0, prop:propMass(num('pD'),num('pB')), esc:escMass(num('escA')), bat:batMass(), oth:num('wOther')};
 }
+function weightTotal(){ const k=partsMass(); return k.n*(k.mot+k.prop+k.esc)+k.bat+k.oth; }
+function weightFor(mo,po){ const n=num('nM'); return n*(MOTOR_G[mo.cls]+propMass(po.D,po.B)+escMass(mo.escA))+batMass()+num('wOther'); }
 
 function tile(t,v,s){ return `<div class="tile"><span>${t}</span><b>${v}</b>${s?`<small>${s}</small>`:''}</div>`; }
 
@@ -603,14 +628,15 @@ function render(){
   const c=readCfg(), m=motorSpec(), p=propSpec();
   $('thrOut').textContent=(c.thr*100).toFixed(0)+'%';
 
-  const wt=weightTotal(), useW=$('wUse').checked;
+  const wt=weightTotal(), useW=$('wUse').checked, k=partsMass();
   $('auwS').disabled=useW; $('auw').disabled=useW;
   if(useW) $('auw').value=wt.toFixed(1);
-  const left=c.auw-wt;
+  $('wMot').value=k.mot.toFixed(1); $('wProp').value=k.prop.toFixed(2); $('wEsc').value=k.esc.toFixed(1); $('wBat').value=k.bat.toFixed(1);
+  const rem=c.auw-(wt-k.oth);
   $('wTotal').textContent=wt.toFixed(1)+' g';
-  $('wNote').innerHTML = useW ? 'All-up weight is set from the parts total.'
-    : left>=0 ? `${left.toFixed(1)} g of the all-up weight is not yet assigned to parts.`
-    : `<span style="color:var(--crit)">Parts weigh ${(-left).toFixed(1)} g more than the all-up weight.</span>`;
+  $('wNote').innerHTML = useW ? `All-up weight follows the parts total. Frame, FC, sensors and wiring are ${k.oth.toFixed(1)} g of it.`
+    : rem>=0 ? `${rem.toFixed(1)} g left for frame, FC, sensors and wiring to reach ${c.auw.toFixed(0)} g.`
+    : `<span style="color:var(--crit)">Parts alone weigh ${(-rem).toFixed(1)} g more than the all-up weight.</span>`;
   const ev=evalSetup(c,m,p);
   const at=op(c.thr,c,m,p);
   const Wh=c.mAh/1000*c.S*c.cellV*c.usable;
@@ -654,6 +680,7 @@ function render(){
 
   scheduleMatrix(c);
   drawCharts(c,m,p,Wh);
+  renderSims(c,m,p);
 }
 
 function full_Tg(c,m,p){ return op(1,c,m,p).Tg; }
@@ -681,7 +708,8 @@ function renderMatrix(c){
   MOTORS.forEach(mo=>{
     html+=`<tr class="${mo.name===sel?'sel':''}"><th class="row">${mo.name}</th>`;
     props.forEach(po=>{
-      const ev=evalSetup(c,mspec(mo),po);
+      const cc = $('wUse').checked ? {...c, auw:weightFor(mo,po)} : c;
+      const ev=evalSetup(cc,mspec(mo),po);
       if(ev.status!=='red' && (!best||ev.tf>best.tf)) best={tf:ev.tf,m:mo.name,p:po.name,thr:ev.thr,twr:ev.twr,mi:MOTORS.indexOf(mo),B:po.B,r:po.r};
       const txt = ev.thr==null ? 'no lift' : `${ev.tf.toFixed(1)}<small>${(ev.thr*100).toFixed(0)}% · ${ev.twr.toFixed(2)}:1</small>`;
       html+=`<td class="cell ${ev.status}">${txt}</td>`;
@@ -780,6 +808,126 @@ function draw(id,xs,markX,series,yLabel,hline){
     }
   });
   g.fillStyle=mut; g.fillText(yLabel, 2, pad.t-4);
+}
+
+/* ---- Simulations. Each returns an HTML table for the current setup. ---- */
+const SIMS=[['motor','Motor-out'],['sag','Battery sag'],['alt','Altitude & temp'],['climb','Climb & accel'],['grid','Prop × pitch'],['tol','Tolerance'],['wind','Wind hold'],['noise','Blades & noise']];
+let simSel='motor';
+const pctTxt=t=>t==null?'—':(t*100).toFixed(0)+'%';
+function airRho(alt,temp){ const T0=288.15+temp, T=T0-0.0065*alt; return 101325*Math.pow(T/T0,5.2559)/(287.05*T); }
+function hoverThr(c,m,p,WN){
+  if(c.nM*op(1,c,m,p).T<WN) return null;
+  let lo=0,hi=1;
+  for(let i=0;i<40;i++){ const mid=(lo+hi)/2; if(c.nM*op(mid,c,m,p).T>=WN) hi=mid; else lo=mid; }
+  return hi;
+}
+function simTable(head,rows,note){
+  return `<div class='matrix'><table><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`+(note?`<p class='note'>${note}</p>`:'');
+}
+
+function simMotor(c,m,p){
+  const WN=c.auw/1000*G, maxK=Math.max(0,Math.min(2,c.nM-2));
+  let rows='';
+  for(let k=0;k<=maxK;k++){
+    const na=c.nM-k, cc={...c,nM:na}, Tg=na*op(1,cc,m,p).Tg, ok=Tg>=c.auw;
+    const h=ok?hoverThr(cc,m,p,WN):null;
+    const I=h==null?null:na*op(h,cc,m,p).Ibat;
+    const res=!ok?['red','Falls out of the air']:h>0.9?['amb','Marginal, no headroom']:['grn','Holds'];
+    rows+=`<tr><td>${k===0?'All motors':k+' out'}</td><td>${na}</td><td>${Tg.toFixed(0)} g</td><td>${(Tg/c.auw).toFixed(2)}:1</td><td>${pctTxt(h)}</td><td>${I==null?'—':I.toFixed(1)+' A'}</td><td class='${res[0]}'>${res[1]}</td></tr>`;
+  }
+  return simTable(['Case','Motors running','Max thrust','Thrust / weight','Hover throttle','Current','Result'],rows,'Shows up to two failed motors. Each remaining motor takes an equal share of the load.');
+}
+
+function simSag(c,m,p){
+  const WN=c.auw/1000*G; let rows='';
+  [100,80,60,40,20].forEach(pc=>{
+    const f=pc/100, v=3.3+0.9*Math.pow(f,0.6), cc={...c,cellV:v}, h=hoverThr(cc,m,p,WN);
+    const I=h==null?null:c.nM*op(h,cc,m,p).Ibat;
+    const Ptot=h==null?null:c.nM*op(h,cc,m,p).Pbatt+c.avion;
+    const mins=h==null?null:c.mAh/1000*c.S*c.cellV*c.usable*f*60/Ptot;
+    rows+=`<tr><td>${pc}%</td><td>${v.toFixed(2)} V/cell · ${(v*c.S).toFixed(1)} V</td><td>${pctTxt(h)}</td><td>${I==null?'—':I.toFixed(1)+' A'}</td><td>${mins==null?'—':mins.toFixed(1)+' min'}</td></tr>`;
+  });
+  return simTable(['Capacity left','Voltage','Hover throttle','Current','Minutes left at hover'],rows,'Voltage curve is a simple model, not a measured discharge curve for your pack.');
+}
+
+function simAlt(c,m,p){
+  const WN=c.auw/1000*G; let rows='';
+  [0,1000,2000,3000].forEach(alt=>[0,20].forEach(temp=>{
+    const rho=airRho(alt,temp), cc={...c,rho,alt}, Tg=c.nM*op(1,cc,m,p).Tg, ok=Tg>=c.auw;
+    const h=ok?hoverThr(cc,m,p,WN):null;
+    const tf=h==null?null:c.mAh/1000*c.S*c.cellV*c.usable*60/(c.nM*op(h,cc,m,p).Pbatt+c.avion);
+    rows+=`<tr><td>${alt} m</td><td>ISA ${temp>0?'+':''}${temp} °C</td><td>${rho.toFixed(3)} kg/m³</td><td>${ok?Tg.toFixed(0)+' g':'—'}</td><td>${pctTxt(h)}</td><td>${tf==null?'—':tf.toFixed(1)+' min'}</td></tr>`;
+  }));
+  return simTable(['Altitude','Temp offset','Air density','Max thrust','Hover throttle','Flight time'],rows,'Thin or hot air cuts thrust and lengthens the hover throttle. Use it to judge high-altitude or summer flying.');
+}
+
+function simClimb(c,m,p){
+  const kg=c.auw/1000, W=kg*G; let rows='';
+  [0.6,0.7,0.8,0.9,1.0].forEach(t=>{
+    const T=c.nM*op(t,c,m,p).T, a=(T-W)/kg;
+    const tt=a>0?10/a:null, hg=a>0?0.5*a*tt*tt:null;
+    rows+=`<tr><td>${(t*100).toFixed(0)}%</td><td>${(T/G*1000).toFixed(0)} g</td><td>${a.toFixed(1)} m/s²</td><td>${tt==null?'—':tt.toFixed(2)+' s'}</td><td>${hg==null?'—':hg.toFixed(1)+' m'}</td></tr>`;
+  });
+  return simTable(['Throttle','Thrust','Net upward accel','Time to 10 m/s','Height gained by then'],rows,'Constant-thrust estimate with no drag and no pitch change. Real climbs are slower near full throttle.');
+}
+
+function simGrid(c,m,p){
+  const mo=MOTORS[+$('motorSel').value], mm=motorSpec(), blades=num('pB'), sf=STYLES[+$('styleSel').value].f;
+  const ratios=[0.6,0.75,0.9,1.0];
+  let rows='';
+  SIZES.filter(s=>s.D<=12).forEach(s=>{
+    rows+=`<tr><th class='row'>${s.label}</th>`;
+    ratios.forEach(r=>{
+      const po={D:s.D,P:+(s.D*r).toFixed(2),B:blades,sf,r};
+      const cc=$('wUse').checked?{...c,auw:weightFor(mo,po)}:c;
+      const ev=evalSetup(cc,mm,po);
+      rows+=`<td class='cell ${ev.status}'>${ev.thr==null?'no lift':ev.tf.toFixed(1)+' min<small>'+pctTxt(ev.thr)+' hover</small>'}</td>`;
+    });
+    rows+='</tr>';
+  });
+  return simTable(['Prop','0.6 × D','0.75 × D','0.9 × D','1.0 × D'],rows,'Flight time for the selected motor and battery, with blade count and style fixed at the values above. Color is the same verdict as the flight point.');
+}
+
+function simTol(c,m,p){
+  const cases=[['Nominal',{},{}],['KV −10%',{},{kv:m.kv*0.9}],['KV +10%',{},{kv:m.kv*1.1}],['Resistance +20%',{},{rm:m.rm*1.2}],['Thrust −10%',{calib:c.calib*0.9},{}],['Thrust +10%',{calib:c.calib*1.1},{}]];
+  let rows='';
+  cases.forEach(([name,cd,md])=>{
+    const ev=evalSetup({...c,...cd},{...m,...md},p);
+    const verdict={grn:'Good to fly',amb:'Fly with care',red:'Not safe'}[ev.status];
+    rows+=`<tr><td>${name}</td><td>${pctTxt(ev.thr)}</td><td>${ev.thr==null?'—':ev.tf.toFixed(1)+' min'}</td><td>${ev.twr.toFixed(2)}:1</td><td class='${ev.status}'>${ev.thr==null?'Cannot lift':verdict}</td></tr>`;
+  });
+  return simTable(['Case','Hover throttle','Flight time','Thrust / weight','Verdict'],rows,'Shows how far the result moves when the motor or thrust estimates are off. Use it to judge how much to trust a setup near a limit.');
+}
+
+function simWind(c,m,p){
+  const WN=c.auw/1000*G, Dm=p.D*0.0254, A=0.3*(2*Dm)*(2*Dm), Cd=1.2, Tmax=c.nM*op(1,c,m,p).T;
+  let rows='';
+  [0,3,5,8,10].forEach(v=>{
+    const F=0.5*c.rho*Cd*A*v*v, need=Math.hypot(WN,F), lean=Math.atan2(F,WN)*180/PI;
+    const h=Tmax>=need?hoverThr(c,m,p,need):null;
+    rows+=`<tr><td>${v} m/s</td><td>${F.toFixed(2)} N</td><td>${lean.toFixed(1)}°</td><td>${pctTxt(h)}</td><td class='${h==null?'red':h>0.9?'amb':'grn'}'>${h==null?'Cannot hold':h>0.9?'Marginal':'Holds'}</td></tr>`;
+  });
+  return simTable(['Wind','Drag on frame','Lean angle','Throttle to hold','Result'],rows,'Assumes frontal area 0.3 × (2 × prop diameter) squared and drag coefficient 1.2. Tune these for your frame.');
+}
+
+function simNoise(c,m,p){
+  const WN=c.auw/1000*G;
+  const data=[2,3,4,5,6].map(B=>{const pb={...p,B},h=hoverThr(c,m,pb,WN),tip=h==null?null:op(h,c,m,pb).tip;return {B,h,tip,idx:tip==null?null:10*Math.log10(B)+20*Math.log10(tip)};});
+  const base=data[0].idx;
+  let rows='';
+  data.forEach(d=>{
+    const dB=d.idx==null||base==null?null:d.idx-base;
+    rows+=`<tr><td>${d.B}-blade</td><td>${pctTxt(d.h)}</td><td>${d.tip==null?'—':d.tip.toFixed(0)+' m/s'}</td><td>${dB==null?'—':(dB>=0?'+':'')+dB.toFixed(1)+' dB'}</td><td class='${d.tip==null?'red':d.tip>230?'amb':'grn'}'>${d.tip==null?'Cannot hold':d.tip>230?'High tip speed':'OK'}</td></tr>`;
+  });
+  return simTable(['Blades','Hover throttle','Hover tip speed','Noise vs 2-blade','Result'],rows,'A rough relative trend from tip speed and blade count, not a measurement. Use it to compare, not to quote a dB figure.');
+}
+
+function renderSims(c,m,p){
+  const tabs=$('simTabs');
+  tabs.innerHTML=SIMS.map(([k,l])=>`<button type='button' data-k='${k}' class='${k===simSel?'on':''}' aria-pressed='${k===simSel}'>${l}</button>`).join('');
+  tabs.querySelectorAll('button').forEach(b=>b.onclick=()=>{ simSel=b.dataset.k; render(); });
+  const fn={motor:simMotor,sag:simSag,alt:simAlt,climb:simClimb,grid:simGrid,tol:simTol,wind:simWind,noise:simNoise}[simSel];
+  $('simOut').innerHTML=fn(c,m,p);
 }
 
 init();
