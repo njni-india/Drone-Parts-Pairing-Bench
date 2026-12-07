@@ -166,6 +166,19 @@ td.grn{background:var(--ok-bg);color:var(--ok)}
 .simout td:first-child,.simout th:first-child{text-align:left}
 .simout p.note{margin:10px 0 0;line-height:1.5}
 
+/* Interactive altitude and hover */
+.altctl{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:14px}
+.altctl label{display:grid;gap:6px;font-size:12px;color:var(--mut)}
+.altctl output{color:var(--ink);font:500 14px var(--f-d);font-variant-numeric:tabular-nums}
+.altctl input{width:100%;accent-color:var(--accent);height:24px;margin:0}
+.bar-head{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--mut);margin-top:14px}
+.bar-head small{color:var(--ink);font-variant-numeric:tabular-nums}
+.track{position:relative;height:10px;background:var(--sunk);border:1px solid var(--line);margin:8px 0 4px}
+.track .band{position:absolute;top:0;bottom:0;left:30%;width:25%;background:var(--ok-bg)}
+.track .mark{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:var(--accent);transition:left .2s}
+#altChart svg{width:100%;height:auto;margin-top:12px;display:block}
+@media(max-width:560px){.altctl{grid-template-columns:1fr}}
+
 /* Advanced and model */
 details{border:1px solid var(--line);border-radius:2px;background:var(--panel)}
 details summary{cursor:pointer;padding:16px 20px;list-style:none;display:flex;justify-content:space-between;align-items:center;font:600 15px var(--f-d);letter-spacing:-.01em}
@@ -811,7 +824,7 @@ function draw(id,xs,markX,series,yLabel,hline){
 }
 
 /* ---- Simulations. Each returns an HTML table for the current setup. ---- */
-const SIMS=[['motor','Motor-out'],['sag','Battery sag'],['alt','Altitude & temp'],['climb','Climb & accel'],['grid','Prop × pitch'],['tol','Tolerance'],['wind','Wind hold'],['noise','Blades & noise']];
+const SIMS=[['motor','Motor-out'],['sag','Battery sag'],['alt','Altitude & hover'],['climb','Climb & accel'],['grid','Prop × pitch'],['tol','Tolerance'],['wind','Wind hold'],['noise','Blades & noise']];
 let simSel='motor';
 const pctTxt=t=>t==null?'—':(t*100).toFixed(0)+'%';
 function airRho(alt,temp){ const T0=288.15+temp, T=T0-0.0065*alt; return 101325*Math.pow(T/T0,5.2559)/(287.05*T); }
@@ -922,10 +935,56 @@ function simNoise(c,m,p){
   return simTable(['Blades','Hover throttle','Hover tip speed','Noise vs 2-blade','Result'],rows,'A rough relative trend from tip speed and blade count, not a measurement. Use it to compare, not to quote a dB figure.');
 }
 
+let altSim={alt:0,temp:0};
+function altCalc(c,m,p,alt,temp){
+  const rho=airRho(alt,temp), cc={...c,rho,alt}, WN=c.auw/1000*G;
+  const Tg=c.nM*op(1,cc,m,p).Tg, ok=Tg>=c.auw;
+  const h=ok?hoverThr(cc,m,p,WN):null;
+  const tf=h==null?null:c.mAh/1000*c.S*c.cellV*c.usable*60/(c.nM*op(h,cc,m,p).Pbatt+c.avion);
+  const I=h==null?null:c.nM*op(h,cc,m,p).Ibat;
+  return {rho,Tg,ok,h,tf,I};
+}
+function altChart(c,m,p){
+  const W=600,H=220,x0=44,x1=584,y0=18,y1=186;
+  const X=a=>x0+a/4000*(x1-x0), Y=h=>y1-h*(y1-y0);
+  const pts=[];
+  for(let a=0;a<=4000;a+=200){ const r=altCalc(c,m,p,a,altSim.temp); if(r.h!=null) pts.push([X(a),Y(r.h)]); }
+  const cur=altCalc(c,m,p,altSim.alt,altSim.temp);
+  let s='';
+  s+=`<rect x='${x0}' y='${Y(0.55)}' width='${x1-x0}' height='${Y(0.30)-Y(0.55)}' style='fill:var(--ok-bg)'/>`;
+  [0,0.25,0.5,0.75,1].forEach(v=>{ const y=Y(v); s+=`<line x1='${x0}' x2='${x1}' y1='${y}' y2='${y}' style='stroke:var(--line)'/><text x='${x0-6}' y='${y+4}' text-anchor='end' style='fill:var(--mut);font:11px Inter,sans-serif'>${Math.round(v*100)}%</text>`; });
+  [0,1000,2000,3000,4000].forEach(a=>{ s+=`<text x='${X(a)}' y='${H-4}' text-anchor='middle' style='fill:var(--mut);font:11px Inter,sans-serif'>${a} m</text>`; });
+  s+=`<text x='${x1-4}' y='${Y(0.55)+13}' text-anchor='end' style='fill:var(--ok);font:11px Inter,sans-serif'>efficient band 30 to 55%</text>`;
+  if(pts.length>1) s+=`<polyline points='${pts.map(q=>q.join(',')).join(' ')}' style='fill:none;stroke:var(--accent);stroke-width:2.5'/>`;
+  if(cur.h!=null) s+=`<circle cx='${X(altSim.alt)}' cy='${Y(cur.h)}' r='5' style='fill:var(--ink)'/>`;
+  return `<svg viewBox='0 0 ${W} ${H}' role='img' aria-label='Hover throttle against altitude'>${s}</svg>`;
+}
+function renderAlt(c,m,p){
+  if(!$('altPanel')){
+    $('simOut').innerHTML=`<div id='altPanel'><div class='altctl'><label>Altitude <output id='altV'></output><input id='altR' type='range' min='0' max='4000' step='50'></label><label>Temperature vs ISA <output id='tmpV'></output><input id='tmpR' type='range' min='-15' max='35' step='1'></label></div><div class='tiles' id='altTiles'></div><div class='bar-head'><span>Hover throttle</span><small id='altBarTxt'></small></div><div class='track'><div class='band'></div><div class='mark' id='altMark'></div></div><div id='altChart'></div></div>`;
+    $('altR').addEventListener('input',e=>{altSim.alt=+e.target.value; render();});
+    $('tmpR').addEventListener('input',e=>{altSim.temp=+e.target.value; render();});
+  }
+  const s=altCalc(c,m,p,altSim.alt,altSim.temp);
+  $('altV').textContent=altSim.alt+' m';
+  $('tmpV').textContent=(altSim.temp>0?'+':'')+altSim.temp+' °C';
+  $('altR').value=altSim.alt; $('tmpR').value=altSim.temp;
+  $('altTiles').innerHTML=[
+    tile('Air density', s.rho.toFixed(3)+' kg/m³', ''),
+    tile('Max thrust', s.ok?s.Tg.toFixed(0)+' g':'—', s.ok?'at 100% throttle':'cannot lift'),
+    tile('Hover throttle', pctTxt(s.h), s.I==null?'':'draws '+s.I.toFixed(1)+' A'),
+    tile('Flight time', s.tf==null?'—':s.tf.toFixed(1)+' min', s.tf==null?'':'at hover')
+  ].join('');
+  $('altMark').style.left=(s.h==null?0:s.h*100)+'%';
+  $('altBarTxt').textContent=s.h==null?'cannot hover':pctTxt(s.h)+' now, efficient 30 to 55%';
+  $('altChart').innerHTML=altChart(c,m,p);
+}
+
 function renderSims(c,m,p){
   const tabs=$('simTabs');
   tabs.innerHTML=SIMS.map(([k,l])=>`<button type='button' data-k='${k}' class='${k===simSel?'on':''}' aria-pressed='${k===simSel}'>${l}</button>`).join('');
   tabs.querySelectorAll('button').forEach(b=>b.onclick=()=>{ simSel=b.dataset.k; render(); });
+  if(simSel==='alt'){ renderAlt(c,m,p); return; }
   const fn={motor:simMotor,sag:simSag,alt:simAlt,climb:simClimb,grid:simGrid,tol:simTol,wind:simWind,noise:simNoise}[simSel];
   $('simOut').innerHTML=fn(c,m,p);
 }
