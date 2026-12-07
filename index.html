@@ -169,6 +169,16 @@ details[open] summary::after{content:"−"}
 .model{color:var(--ink2);font-size:12.5px;line-height:1.7;padding:0 20px 20px}
 .model code{font:400 12px ui-monospace,Menlo,monospace;color:var(--ink)}
 
+.wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px 16px}
+.wf{display:grid;gap:4px;color:var(--mut);font-size:12px}
+.wf input{background:transparent;border:0;border-bottom:1px solid var(--line2);border-radius:0;padding:6px 0;width:100%;min-height:34px;color:var(--ink);font-size:14px;font-variant-numeric:tabular-nums}
+.wf input:focus{outline:none;border-bottom:2px solid var(--accent)}
+.wsum{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.wsum span{color:var(--mut);font-size:13px}
+.wsum b{font:500 18px var(--f-d);color:var(--ink);font-variant-numeric:tabular-nums;margin-left:6px}
+.wtoggle{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink2);cursor:pointer}
+.wtoggle input{accent-color:var(--accent);width:16px;height:16px;min-height:0}
+
 /* Footer */
 footer{border-top:1px solid var(--line);margin-top:24px}
 footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding-top:18px;padding-bottom:28px;font-size:12px;color:var(--mut)}
@@ -242,6 +252,21 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;p
       <input type="hidden" id="pD"><input type="hidden" id="pP"><input type="hidden" id="pB">
     </section>
 
+    <section class="card" id="weight" aria-label="Weight budget">
+      <p class="eyebrow">Weight budget <small>grams per part</small></p>
+      <div class="wgrid">
+        <label class="wf">Motor, each<input id="wMot" type="number" step="0.1"></label>
+        <label class="wf">Prop, each<input id="wProp" type="number" step="0.1"></label>
+        <label class="wf">Battery<input id="wBat" type="number" step="0.1"></label>
+        <label class="wf">ESC<input id="wEsc" type="number" step="0.1"></label>
+        <label class="wf">Frame, FC, sensors, wiring<input id="wOther" type="number" step="0.1"></label>
+      </div>
+      <div class="wsum">
+        <span>Parts total<b id="wTotal">—</b></span>
+        <label class="wtoggle"><input type="checkbox" id="wUse"> Use parts total as all-up weight</label>
+      </div>
+      <div class="note" id="wNote" style="margin-top:8px"></div>
+    </section>
     <section class="card" id="flight" aria-label="Flight point">
       <p class="eyebrow">02 Flight point <small>readouts at the throttle above</small></p>
       <div class="tiles" id="tiles"></div>
@@ -362,7 +387,7 @@ const BLADES=[1,2,3,4,5,6];
 const STYLES=[{label:'Standard',f:1.0},{label:'High-pitch / racing',f:1.08},{label:'Efficiency / cruise',f:0.93},{label:'Low-noise / thin',f:0.9}];
 
 function applyMotor(i){ const m=MOTORS[i]; $('kv').value=m.kv; $('rm').value=m.rm; $('i0').value=m.i0; $('mA').value=m.maxA; $('mW').value=m.maxW; $('escA').value=m.escA; }
-function applyBat(i){ const b=BATS[i]; $('S').value=b.S; $('mAh').value=b.mAh; $('C').value=b.C; $('rpk').value=b.rpk; $('cellV').value=b.cellV; }
+function applyBat(i){ const b=BATS[i]; $('S').value=b.S; $('mAh').value=b.mAh; $('C').value=b.C; $('rpk').value=b.rpk; $('cellV').value=b.cellV; $('wBat').value=(0.028*b.mAh*b.S).toFixed(1); }
 function updateProp(){
   const s=SIZES[+$('sizeSel').value], v=$('pitchSel').value;
   const r = v==='auto' ? (s.D<3?0.75:0.9) : +v;
@@ -386,6 +411,7 @@ function init(){
   $('nM').value=4; $('auw').value=70; $('auwS').value=70; $('avion').value=0.5;
   $('esc').value=96; $('usable').value=80; $('alt').value=0; $('temp').value=0; $('calib').value=1.0;
   $('thr').value=64;
+  $('wMot').value=4; $('wProp').value=0.8; $('wEsc').value=4; $('wOther').value=21.6; $('wUse').checked=true;
 
   document.querySelectorAll('input,select').forEach(el=>el.addEventListener('input',()=>{
     switch(el.id){
@@ -433,7 +459,7 @@ function readCfg(){
   const rho=p/(287.05*T);
   return {
     nM:num('nM'), S:num('S'), mAh:num('mAh'), C:num('C'), Rpk:num('rpk')/1000,
-    cellV:num('cellV'), auw:num('auw'), avion:num('avion'),
+    cellV:num('cellV'), auw:$('wUse').checked?weightTotal():num('auw'), avion:num('avion'),
     usable:num('usable')/100, esc:num('esc')/100, escA:num('escA'),
     calib:num('calib'), rho, alt, thr:num('thr')/100
   };
@@ -529,6 +555,11 @@ function evalSetup(c,m,p){
   return res;
 }
 
+function weightTotal(){
+  const n=num('nM');
+  return n*(num('wMot')+num('wProp'))+num('wBat')+num('wEsc')+num('wOther');
+}
+
 function tile(t,v,s){ return `<div class="tile"><span>${t}</span><b>${v}</b>${s?`<small>${s}</small>`:''}</div>`; }
 
 function drawDrone(c,p,at){
@@ -572,6 +603,14 @@ function render(){
   const c=readCfg(), m=motorSpec(), p=propSpec();
   $('thrOut').textContent=(c.thr*100).toFixed(0)+'%';
 
+  const wt=weightTotal(), useW=$('wUse').checked;
+  $('auwS').disabled=useW; $('auw').disabled=useW;
+  if(useW) $('auw').value=wt.toFixed(1);
+  const left=c.auw-wt;
+  $('wTotal').textContent=wt.toFixed(1)+' g';
+  $('wNote').innerHTML = useW ? 'All-up weight is set from the parts total.'
+    : left>=0 ? `${left.toFixed(1)} g of the all-up weight is not yet assigned to parts.`
+    : `<span style="color:var(--crit)">Parts weigh ${(-left).toFixed(1)} g more than the all-up weight.</span>`;
   const ev=evalSetup(c,m,p);
   const at=op(c.thr,c,m,p);
   const Wh=c.mAh/1000*c.S*c.cellV*c.usable;
