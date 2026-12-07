@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NJNI Pairing Bench</title>
+<meta name="claude:search" content="NJNI Pairing Bench: a motor, propeller and battery pairing dashboard for drones and whoops. Set throttle, all-up weight, motor, battery, prop size, blade count and pitch to see thrust, hover throttle, current, efficiency and flight time, with a motor by prop matrix.">
+<script>
+/* Apply the saved theme before first paint. Light is the default. */
+try{var t=localStorage.getItem('njni-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: NJNI house style. Two neutrals, one green accent for calls to action and live state,
+   hairline borders, 2px radii, Inter Tight for headings and figures, Inter for text.
+   A single-column content width of 1360px. Dashboard in a two-column grid on wide screens. */
+:root{
+  --bg:#ffffff; --panel:#ffffff; --sunk:#f6f7f6; --line:#e2e4e2; --line2:#c6c9c6;
+  --ink:#0b0c0d; --ink2:#3a3f44; --mut:#6b7077;
+  --accent:#1fb34a; --accent-ink:#ffffff; --err:#c4502f;
+  --ok:#15803d; --ok-bg:#e8f7ed; --warn:#9a6212; --warn-bg:#fbf3e4; --crit:#b4482a; --crit-bg:#fbeae4;
+  --f-d:'Inter Tight',system-ui,-apple-system,sans-serif;
+  --f-b:'Inter',system-ui,-apple-system,sans-serif;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --bg:#0b0c0d; --panel:#0f1113; --sunk:#15181b; --line:#25292c; --line2:#3b4046;
+  --ink:#f5f6f6; --ink2:#c3c8cd; --mut:#8b9197;
+  --accent:#1fb34a; --accent-ink:#ffffff;
+  --ok:#3ccf6a; --ok-bg:#0f2a1a; --warn:#e0a84a; --warn-bg:#2a2110; --crit:#e0785b; --crit-bg:#2d1812;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font:400 13.5px/1.6 var(--f-b);background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+.num{font-variant-numeric:tabular-nums}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button,select,input{font:inherit;color:inherit}
+.wrap{max-width:1360px;margin:0 auto;padding:0 clamp(16px,4vw,48px)}
+
+/* Navigation */
+.nav{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.nav .wrap{display:flex;align-items:center;gap:20px;min-height:58px;flex-wrap:wrap;padding-top:8px;padding-bottom:8px}
+.wordmark{font:600 19px/1 var(--f-d);letter-spacing:.02em;color:var(--ink);white-space:nowrap}
+.wordmark sup{font-size:.6em;vertical-align:super;margin-left:1px}
+.wordmark + .sub{color:var(--mut);font-size:13px;white-space:nowrap}
+.navlinks{display:flex;gap:18px;margin-left:8px}
+.navlinks a{color:var(--mut);text-decoration:none;font-size:13px;padding:6px 0;position:relative}
+.navlinks a:hover{color:var(--ink)}
+.navlinks a.on{color:var(--ink)}
+.navlinks a.on::after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:2px;background:var(--accent)}
+.navstats{margin-left:auto;display:flex;gap:22px;font-size:12px;color:var(--mut);white-space:nowrap}
+.navstats b{display:block;font:500 15px var(--f-d);color:var(--ink);font-variant-numeric:tabular-nums}
+@media(max-width:1000px){.navlinks{display:none}}
+@media(max-width:820px){.navstats{display:none}}
+.progress{position:absolute;left:0;bottom:-1px;height:2px;width:0;background:var(--accent)}
+
+/* Buttons and switches */
+.btn{background:var(--accent);color:var(--accent-ink);border:0;border-radius:2px;padding:8px 14px;font:500 13px var(--f-b);cursor:pointer;min-height:36px;white-space:nowrap}
+.btn:hover{background:var(--ink);color:var(--bg)}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line2)}
+.btn.ghost:hover{background:var(--ink);color:var(--bg)}
+.switch{width:44px;height:24px;border-radius:999px;border:1px solid var(--line2);background:var(--sunk);position:relative;cursor:pointer;flex:none;padding:0}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--ink);transition:transform .25s cubic-bezier(.2,.7,.1,1)}
+:root[data-theme="dark"] .switch::after{background:var(--accent);transform:translateX(20px)}
+.switchwrap{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut)}
+
+/* Page layout */
+.grid{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:24px;align-items:start;padding-top:24px;padding-bottom:24px}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.stage{position:sticky;top:76px}
+@media(max-width:900px){.stage{position:static}}
+.col{display:grid;gap:24px;min-width:0}
+section{min-width:0}
+.eyebrow{display:flex;align-items:center;gap:8px;font-size:11px;text-transform:uppercase;letter-spacing:.18em;color:var(--mut);margin:0 0 12px;font-weight:500}
+.eyebrow::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.eyebrow small{text-transform:none;letter-spacing:0;font-size:12px;color:var(--mut);margin-left:auto}
+.h{font:600 clamp(20px,2.2vw,26px)/1.1 var(--f-d);letter-spacing:-.03em;margin:0 0 12px}
+.card{border:1px solid var(--line);border-radius:2px;padding:20px;background:var(--panel)}
+.note{color:var(--mut);font-size:12px}
+
+/* Stage */
+.statusrow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;font:500 13px var(--f-b)}
+.pill::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.pill.ok{color:var(--ok);background:var(--ok-bg)}
+.pill.crit{color:var(--crit);background:var(--crit-bg)}
+.visuals{display:grid;grid-template-columns:1fr .8fr;align-items:center;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:14px 0}
+#drone{width:100%;height:auto;display:block;padding:8px}
+#rotor{width:100%;height:auto;display:block;border-left:1px solid var(--line);padding:8px}
+@media(max-width:900px){.visuals{grid-template-columns:1fr 1fr}}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.stat{border-top:1px solid var(--line);padding-top:10px;position:relative}
+.stat::before{content:"";position:absolute;top:-1px;left:0;width:24px;height:2px;background:var(--accent)}
+.stat span{display:block;color:var(--mut);font-size:12px}
+.stat b{display:block;font:500 clamp(18px,2.2vw,24px)/1.2 var(--f-d);letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-top:4px;overflow-wrap:anywhere}
+.stat small{display:block;color:var(--mut);font-size:11.5px}
+
+/* Controls */
+.controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 24px}
+@media(max-width:900px){.controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.controls{grid-template-columns:minmax(0,1fr)}}
+.span-all{grid-column:1/-1}
+.field label{display:flex;justify-content:space-between;align-items:baseline;color:var(--mut);font-size:12px;margin-bottom:6px}
+.field output{color:var(--ink);font:500 14px var(--f-d);font-variant-numeric:tabular-nums}
+.field select,.field input[type=number]{width:100%;min-height:36px;background:transparent;border:0;border-bottom:1px solid var(--line2);border-radius:0;padding:6px 0;font-size:14px}
+.field select:focus,.field input:focus{outline:none;border-bottom:2px solid var(--accent);padding-bottom:5px}
+input[type=range]{width:100%;accent-color:var(--accent);height:24px;cursor:pointer;margin:0}
+.slider{display:grid;grid-template-columns:1fr 84px;gap:14px;align-items:center}
+.slider input[type=number]{text-align:right;background:transparent;border:1px solid var(--line2);border-radius:2px;padding:6px 8px;min-height:36px;width:100%}
+
+/* Results */
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media(max-width:900px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{border:1px solid var(--line);border-radius:2px;padding:14px 16px;position:relative;min-width:0}
+.tile::before{content:"";position:absolute;top:-1px;left:0;width:24px;height:2px;background:var(--accent)}
+.tile span{display:block;color:var(--mut);font-size:12px}
+.tile b{display:block;font:500 clamp(18px,2vw,24px)/1.2 var(--f-d);letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:6px 0 2px;overflow-wrap:anywhere}
+.tile small{color:var(--mut);font-size:11.5px}
+.tile.verdict{display:flex;flex-direction:column;justify-content:center;gap:10px}
+.vpill{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:2px;font:500 15px var(--f-d);letter-spacing:-.01em;background:var(--ok-bg);color:var(--ok);width:fit-content}
+.vpill::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor}
+.vpill.amb{background:var(--warn-bg);color:var(--warn)}
+.vpill.red{background:var(--crit-bg);color:var(--crit)}
+.flags{margin-top:14px;border-top:1px solid var(--line)}
+.flag{position:relative;padding:10px 0 10px 16px;border-bottom:1px solid var(--line);font-size:13px;color:var(--ink2)}
+.flag::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;background:var(--mut)}
+.flag.grn::before{background:var(--accent)}.flag.amb::before{background:var(--warn)}.flag.red::before{background:var(--crit)}
+.flag:last-child{border-bottom:0}
+
+/* Charts */
+.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(max-width:760px){.charts{grid-template-columns:minmax(0,1fr)}}
+.chart h3{margin:0 0 6px;font:500 13px var(--f-b);color:var(--ink2);display:flex;justify-content:space-between;gap:8px}
+.chart h3 small{color:var(--mut);font-size:11.5px}
+canvas{width:100%;height:150px;display:block}
+
+/* Matrix */
+.matrix{max-height:440px;overflow:auto;border:1px solid var(--line);border-radius:2px}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:12px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:center;white-space:nowrap}
+thead th{position:sticky;top:0;z-index:2;background:var(--sunk);color:var(--mut);font-weight:500}
+thead th.on{background:var(--accent);color:var(--accent-ink)}
+th.row{position:sticky;left:0;z-index:1;background:var(--panel);text-align:left;font-weight:500;color:var(--ink2);min-width:170px}
+thead th:first-child{z-index:3;left:0}
+tr.sel th.row{color:var(--accent);font-weight:600}
+td.cell{font-variant-numeric:tabular-nums}
+td.cell small{display:block;color:inherit;opacity:.8;font-size:10.5px}
+td.red{background:var(--crit-bg);color:var(--crit)}
+td.amb{background:var(--warn-bg);color:var(--warn)}
+td.grn{background:var(--ok-bg);color:var(--ok)}
+.best{display:flex;align-items:center;gap:10px;margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:2px;font-size:13px}
+.best b{font-weight:600}
+
+/* Advanced and model */
+details{border:1px solid var(--line);border-radius:2px;background:var(--panel)}
+details summary{cursor:pointer;padding:16px 20px;list-style:none;display:flex;justify-content:space-between;align-items:center;font:600 15px var(--f-d);letter-spacing:-.01em}
+details summary::-webkit-details-marker{display:none}
+details summary::after{content:"+";font:500 18px var(--f-b);color:var(--mut)}
+details[open] summary::after{content:"−"}
+.adv{padding:0 20px 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px 22px}
+.adv label{display:grid;gap:4px;color:var(--mut);font-size:12px}
+.adv input,.adv select{background:transparent;border:0;border-bottom:1px solid var(--line2);border-radius:0;padding:6px 0;width:100%;min-height:34px;color:var(--ink);font-size:14px;font-variant-numeric:tabular-nums}
+.adv input:focus,.adv select:focus{outline:none;border-bottom:2px solid var(--accent)}
+.model{color:var(--ink2);font-size:12.5px;line-height:1.7;padding:0 20px 20px}
+.model code{font:400 12px ui-monospace,Menlo,monospace;color:var(--ink)}
+
+/* Footer */
+footer{border-top:1px solid var(--line);margin-top:24px}
+footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding-top:18px;padding-bottom:28px;font-size:12px;color:var(--mut)}
+
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap">
+    <div class="wordmark">NJNI<sup>™</sup></div>
+    <div class="sub">Pairing Bench</div>
+    <nav class="navlinks" aria-label="Sections">
+      <a href="#setup" data-s="setup">Setup</a>
+      <a href="#flight" data-s="flight">Flight point</a>
+      <a href="#charts" data-s="charts">Charts</a>
+      <a href="#matrix" data-s="matrix">Matrix</a>
+    </nav>
+    <div class="navstats">
+      <div>Thrust / weight<b id="nTwr">—</b></div>
+      <div>Hover throttle<b id="nHover">—</b></div>
+      <div>Flight time<b id="nTf">—</b></div>
+    </div>
+    <div class="switchwrap"><span>Dark</span><button class="switch" id="theme" type="button" role="switch" aria-checked="false" aria-label="Dark theme"></button></div>
+    <div class="progress" id="progress"></div>
+  </div>
+</header>
+
+<div class="wrap grid">
+
+  <aside class="stage">
+    <section class="card" aria-label="Flight point summary">
+      <div class="statusrow">
+        <div id="status" class="pill ok" role="status">—</div>
+        <button class="btn" id="copy" type="button">Copy setup</button>
+      </div>
+      <div class="note" id="meta" style="margin-top:8px"></div>
+      <div class="visuals">
+        <svg id="drone" viewBox="0 0 300 300" role="img" aria-label="Top-down drone diagram"></svg>
+        <svg id="rotor" viewBox="0 0 200 250" role="img" aria-label="Motor and prop side view"></svg>
+      </div>
+      <div class="stats">
+        <div class="stat"><span>Thrust / weight</span><b id="sTwr" class="num">—</b></div>
+        <div class="stat"><span>Hover throttle</span><b id="sHover" class="num">—</b></div>
+        <div class="stat"><span>Flight time</span><b id="sTf" class="num">—</b></div>
+      </div>
+    </section>
+  </aside>
+
+  <main class="col">
+
+    <section class="card" id="setup" aria-label="Setup">
+      <p class="eyebrow">01 Setup</p>
+      <div class="controls">
+        <div class="field span-all">
+          <label for="thr">Throttle <output id="thrOut">64%</output></label>
+          <input id="thr" type="range" min="0" max="100" step="1" value="64">
+        </div>
+        <div class="field span-all">
+          <label for="auwS">All-up weight</label>
+          <div class="slider"><input id="auwS" type="range" min="20" max="5000" step="10" value="70"><input id="auw" type="number" step="1" aria-label="All-up weight in grams"></div>
+        </div>
+        <div class="field"><label for="motorSel">Motor</label><select id="motorSel"></select></div>
+        <div class="field"><label for="batSel">Battery</label><select id="batSel"></select></div>
+        <div class="field"><label for="sizeSel">Propeller size</label><select id="sizeSel"></select></div>
+        <div class="field"><label for="bladeSel">Blade count</label><select id="bladeSel"></select></div>
+        <div class="field"><label for="pitchSel">Pitch</label><select id="pitchSel"></select></div>
+        <div class="field"><label for="styleSel">Blade style</label><select id="styleSel"></select></div>
+      </div>
+      <input type="hidden" id="pD"><input type="hidden" id="pP"><input type="hidden" id="pB">
+    </section>
+
+    <section class="card" id="flight" aria-label="Flight point">
+      <p class="eyebrow">02 Flight point <small>readouts at the throttle above</small></p>
+      <div class="tiles" id="tiles"></div>
+      <div class="flags" id="flags"></div>
+    </section>
+
+    <section class="card" id="charts" aria-label="Charts">
+      <p class="eyebrow">03 Charts <small>dashed line: limit</small></p>
+      <div class="charts">
+        <div class="chart"><h3>Thrust vs throttle <small>g</small></h3><canvas id="c1" role="img" aria-label="Thrust against throttle"></canvas></div>
+        <div class="chart"><h3>Current vs throttle <small>A</small></h3><canvas id="c2" role="img" aria-label="Pack current against throttle"></canvas></div>
+        <div class="chart"><h3>Efficiency vs throttle <small>%</small></h3><canvas id="c3" role="img" aria-label="Efficiency against throttle"></canvas></div>
+        <div class="chart"><h3>Flight time vs throttle <small>min, capped at 60</small></h3><canvas id="c4" role="img" aria-label="Flight time against throttle"></canvas></div>
+      </div>
+    </section>
+
+    <section class="card" id="matrix" aria-label="Pairing matrix">
+      <p class="eyebrow">04 Pairing matrix <small>flight time min · hover % · thrust / weight</small></p>
+      <div class="matrix" id="matrixWrap"></div>
+      <div class="best" id="best"></div>
+    </section>
+
+    <details>
+      <summary>Advanced inputs</summary>
+      <div class="adv">
+        <label>Motors<select id="nM"><option value="4">4 (quad)</option><option value="6">6 (hex)</option><option value="8">8 (octo)</option></select></label>
+        <label>KV (rpm/V)<input id="kv" type="number" step="10"></label>
+        <label>Rm (mΩ)<input id="rm" type="number" step="1"></label>
+        <label>No-load I0 (A)<input id="i0" type="number" step="0.05"></label>
+        <label>Max current per motor (A)<input id="mA" type="number" step="1"></label>
+        <label>Max power per motor (W)<input id="mW" type="number" step="1"></label>
+        <label>ESC rating (A)<input id="escA" type="number" step="1"></label>
+        <label>ESC efficiency (%)<input id="esc" type="number" step="1"></label>
+        <label>Cells (S)<input id="S" type="number" step="1"></label>
+        <label>Capacity (mAh)<input id="mAh" type="number" step="50"></label>
+        <label>C rating<input id="C" type="number" step="5"></label>
+        <label>Pack resistance (mΩ)<input id="rpk" type="number" step="1"></label>
+        <label>Cell voltage (V)<input id="cellV" type="number" step="0.05"></label>
+        <label>Usable capacity (%)<input id="usable" type="number" step="5"></label>
+        <label>Avionics (W)<input id="avion" type="number" step="0.1"></label>
+        <label>Altitude (m)<input id="alt" type="number" step="100"></label>
+        <label>Temp offset vs ISA (°C)<input id="temp" type="number" step="1"></label>
+        <label>Thrust calibration (×)<input id="calib" type="number" step="0.05"></label>
+      </div>
+    </details>
+
+    <details>
+      <summary>Model</summary>
+      <div class="model">
+        Prop: <code>Ct = k · style · 0.12 · (P/D)^0.6 · (1 + 0.12·(B−2))</code>, <code>Cq = 0.075·Ct</code>. <code>T = Ct·ρ·n²·D⁴</code>, <code>Q = Cq·ρ·n²·D⁵</code>.<br>
+        Motor: the speed solves <code>V = ω/Kv_rad + Rm·(I0 + Q/kt)</code>. Throttle is a linear duty cycle. Pack sag: <code>V_pack = S·V_cell − I·R_pack</code>.<br>
+        Flight time = usable Wh × 60 ÷ (motors × battery power + avionics).<br>
+        These results are indicative. Motor, battery and prop values are estimates from size class, not measurements. Calibrate one measured thrust point before relying on absolute numbers.
+      </div>
+    </details>
+
+  </main>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>NJNI™ · Pairing Bench · Indicative results, not a substitute for a test stand.</span>
+    <span>Estimates only. Verify before flight.</span>
+  </div>
+</footer>
+
+<script>
+const G=9.81, PI=Math.PI;
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $=id=>document.getElementById(id);
+const num=id=>parseFloat($(id).value)||0;
+const cv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+/* Catalogue. Each stator class has KV variants; values are estimates from size class. */
+const STATORS=[
+ ['8520',[19000],500,0.3,8,25,10],
+ ['0802',[19000,22000],900,0.2,4,12,6],
+ ['1103',[11000,13000],350,0.3,6,15,8],
+ ['1104',[7500,8000],250,0.3,8,30,10],
+ ['1404',[3800,4600,5000],170,0.5,14,170,20],
+ ['1806',[2400,2700],140,0.4,14,200,20],
+ ['2204',[2300,2600],110,0.5,22,350,30],
+ ['2207',[1700,1850,1960,2550],85,0.6,35,600,40],
+ ['2306',[1700,1900,2400],95,0.7,32,550,40],
+ ['2407',[1750,2000],85,0.7,40,750,45],
+ ['2806.5',[1300,1500],110,0.6,40,900,50],
+ ['3110',[900,1000],70,0.8,40,900,50],
+ ['3508',[600,700,800],60,0.8,50,1100,60],
+ ['3515',[400,450],55,0.6,50,1100,60],
+ ['4006',[340,380],50,0.6,50,1200,60],
+ ['4114',[330,400],45,0.5,45,1100,60],
+ ['5010',[330,400],40,0.5,60,1600,80],
+ ['6215',[170],30,0.5,70,2400,100]
+];
+const MOTORS=[];
+STATORS.forEach(([cls,kvs,rm,i0,maxA,maxW,escA])=>kvs.forEach(kv=>MOTORS.push({name:`${cls} ${kv}KV`,cls,kv,rm,i0,maxA,maxW,escA})));
+
+const BATS=[];
+[[1,[300,450,650,750,1000]],[2,[450,650,850,1000]],[3,[450,850,1300,1500]],[4,[850,1300,1500,1800,3000]],
+ [5,[1500]],[6,[850,1100,1500,2200,4000,5000]],[12,[10000]]].forEach(([S,caps])=>caps.forEach(mAh=>{
+  const Cs=mAh>=2000?[30,50]:[75,100];
+  Cs.forEach(C=>BATS.push({name:`${S}S ${mAh}mAh ${C}C`,S,mAh,C,rpk:Math.max(8,Math.round(25*Math.sqrt(1000/mAh))),cellV:3.7}));
+ }));
+
+const SIZES=[
+ {label:'16mm (0.63")',D:0.63},{label:'20mm (0.79")',D:0.79},{label:'25mm (0.98")',D:0.98},{label:'31mm (1.22")',D:1.22},
+ {label:'35mm (1.38")',D:1.38},{label:'40mm (1.57")',D:1.57},{label:'45mm (1.77")',D:1.77},{label:'50mm (1.97")',D:1.97},
+ {label:'51mm (2.0")',D:2.0},{label:'55mm (2.17")',D:2.17},{label:'63mm (2.48")',D:2.48},{label:'70mm (2.76")',D:2.76},
+ {label:'76mm (3")',D:3},{label:'80mm (3.15")',D:3.15},{label:'89mm (3.5")',D:3.5},{label:'90mm (3.54")',D:3.54},
+ {label:'100mm (3.94")',D:3.94},{label:'4" (102mm)',D:4},{label:'4.5" (114mm)',D:4.5},{label:'5" (127mm)',D:5},
+ {label:'5.1" (130mm)',D:5.1},{label:'6" (152mm)',D:6},{label:'7" (178mm)',D:7},{label:'8" (203mm)',D:8},
+ {label:'9" (229mm)',D:9},{label:'10" (254mm)',D:10},{label:'11" (279mm)',D:11},{label:'12" (305mm)',D:12},
+ {label:'13" (330mm)',D:13},{label:'14" (356mm)',D:14},{label:'15" (381mm)',D:15},{label:'16" (406mm)',D:16},
+ {label:'18" (457mm)',D:18},{label:'20" (508mm)',D:20},{label:'24" (610mm)',D:24},{label:'28" (711mm)',D:28},{label:'30" (762mm)',D:30}
+];
+const PITCH=[{v:'auto',l:'Auto'},{v:'0.6',l:'Low (0.6 × D)'},{v:'0.75',l:'Medium (0.75 × D)'},{v:'0.9',l:'High (0.9 × D)'},{v:'1.0',l:'Very high (1.0 × D)'}];
+const BLADES=[1,2,3,4,5,6];
+const STYLES=[{label:'Standard',f:1.0},{label:'High-pitch / racing',f:1.08},{label:'Efficiency / cruise',f:0.93},{label:'Low-noise / thin',f:0.9}];
+
+function applyMotor(i){ const m=MOTORS[i]; $('kv').value=m.kv; $('rm').value=m.rm; $('i0').value=m.i0; $('mA').value=m.maxA; $('mW').value=m.maxW; $('escA').value=m.escA; }
+function applyBat(i){ const b=BATS[i]; $('S').value=b.S; $('mAh').value=b.mAh; $('C').value=b.C; $('rpk').value=b.rpk; $('cellV').value=b.cellV; }
+function updateProp(){
+  const s=SIZES[+$('sizeSel').value], v=$('pitchSel').value;
+  const r = v==='auto' ? (s.D<3?0.75:0.9) : +v;
+  $('pD').value=s.D; $('pP').value=(s.D*r).toFixed(2); $('pB').value=$('bladeSel').value;
+}
+
+function init(){
+  $('motorSel').innerHTML=STATORS.map(st=>`<optgroup label="${st[0]}">`+MOTORS.map((m,i)=>m.cls===st[0]?`<option value="${i}">${m.name}</option>`:'').join('')+'</optgroup>').join('');
+  $('batSel').innerHTML=BATS.map((b,i)=>`<option value="${i}">${b.name}</option>`).join('');
+  $('sizeSel').innerHTML=SIZES.map((s,i)=>`<option value="${i}">${s.label}</option>`).join('');
+  $('bladeSel').innerHTML=BLADES.map(b=>`<option value="${b}">${b===1?'1-blade (counterweight)':b+'-blade'}</option>`).join('');
+  $('pitchSel').innerHTML=PITCH.map(p=>`<option value="${p.v}">${p.l}</option>`).join('');
+  $('styleSel').innerHTML=STYLES.map((s,i)=>`<option value="${i}">${s.label}</option>`).join('');
+
+  $('motorSel').value=0;
+  $('batSel').value=Math.max(0,BATS.findIndex(b=>b.name==='1S 450mAh 75C'));
+  $('sizeSel').value=Math.max(0,SIZES.findIndex(s=>Math.abs(s.D-1.77)<0.01));
+  $('bladeSel').value=3; $('pitchSel').value='auto'; $('styleSel').value=0;
+  applyMotor(0); applyBat(+$('batSel').value); updateProp();
+
+  $('nM').value=4; $('auw').value=70; $('auwS').value=70; $('avion').value=0.5;
+  $('esc').value=96; $('usable').value=80; $('alt').value=0; $('temp').value=0; $('calib').value=1.0;
+  $('thr').value=64;
+
+  document.querySelectorAll('input,select').forEach(el=>el.addEventListener('input',()=>{
+    switch(el.id){
+      case 'motorSel': applyMotor(+el.value); break;
+      case 'batSel': applyBat(+el.value); break;
+      case 'sizeSel': case 'bladeSel': case 'pitchSel': updateProp(); break;
+      case 'auwS': $('auw').value=$('auwS').value; break;
+      case 'auw': $('auwS').value=Math.min(5000,Math.max(20,num('auw'))); break;
+    }
+    render();
+  }));
+  $('copy').addEventListener('click',async()=>{
+    const txt=`${$('meta').textContent} · ${$('status').textContent} · TWR ${$('sTwr').textContent} · hover ${$('sHover').textContent} · flight ${$('sTf').textContent}`;
+    try{ await navigator.clipboard.writeText(txt); $('copy').textContent='Copied'; }
+    catch(e){ $('copy').textContent='Copy failed'; }
+    setTimeout(()=>{ $('copy').textContent='Copy setup'; },1500);
+  });
+  $('theme').addEventListener('click',()=>{
+    const dark = document.documentElement.dataset.theme!=='dark';
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    $('theme').setAttribute('aria-checked', String(dark));
+    try{ localStorage.setItem('njni-theme', dark?'dark':'light'); }catch(e){}
+    render();
+  });
+  $('theme').setAttribute('aria-checked', String(document.documentElement.dataset.theme==='dark'));
+  window.addEventListener('resize',render);
+  window.addEventListener('scroll',onScroll,{passive:true});
+  onScroll();
+  render();
+}
+
+/* Scroll progress and active nav link */
+function onScroll(){
+  const h=document.documentElement.scrollHeight-innerHeight;
+  $('progress').style.width=(h>0?Math.min(100,scrollY/h*100):0)+'%';
+  let active='setup';
+  ['setup','flight','charts','matrix'].forEach(id=>{ if($(id).getBoundingClientRect().top<innerHeight*0.4) active=id; });
+  document.querySelectorAll('.navlinks a').forEach(a=>a.classList.toggle('on',a.dataset.s===active));
+}
+
+function readCfg(){
+  const alt=num('alt'), temp=num('temp');
+  const T0=288.15+temp, T=T0-0.0065*alt;
+  const p=101325*Math.pow(T/T0,5.2559);
+  const rho=p/(287.05*T);
+  return {
+    nM:num('nM'), S:num('S'), mAh:num('mAh'), C:num('C'), Rpk:num('rpk')/1000,
+    cellV:num('cellV'), auw:num('auw'), avion:num('avion'),
+    usable:num('usable')/100, esc:num('esc')/100, escA:num('escA'),
+    calib:num('calib'), rho, alt, thr:num('thr')/100
+  };
+}
+function motorSpec(){ return {kv:num('kv'), rm:num('rm')/1000, i0:num('i0'), maxA:num('mA'), maxW:num('mW')}; }
+function propSpec(){ return {D:num('pD'), P:num('pP'), B:num('pB'), sf:STYLES[+$('styleSel').value].f}; }
+function mspec(x){ return {kv:x.kv, rm:x.rm/1000, i0:x.i0, maxA:x.maxA, maxW:x.maxW}; }
+
+function coef(p,k){
+  const pr=p.P/p.D;
+  const Ct=k*(p.sf||1)*0.12*Math.pow(pr,0.6)*(1+0.12*(p.B-2));
+  return {Ct, Cq:0.075*Ct};
+}
+
+function op(thr,c,m,p){
+  if(thr<=0) return {w:0,rpm:0,T:0,Tg:0,I:0,Pterm:0,Pbatt:0,Ibat:0,mech:0,eff:0,Vb:c.S*c.cellV,tip:0};
+  const D=p.D*0.0254, {Ct,Cq}=coef(p,c.calib), ke=60/(2*PI*m.kv);
+  const Qf=w=>Cq*c.rho*Math.pow(w/(2*PI),2)*Math.pow(D,5);
+  let Vb=c.S*c.cellV, w=0, I=0, Vapp=0, Pterm=0, Pbatt=0, mech=0;
+  for(let k=0;k<8;k++){
+    Vapp=thr*Vb;
+    let lo=0, hi=Vapp/ke;
+    for(let i=0;i<50;i++){
+      const mid=(lo+hi)/2;
+      const g=mid*ke+m.rm*(m.i0+Qf(mid)/ke)-Vapp;
+      if(g>0) hi=mid; else lo=mid;
+    }
+    w=(lo+hi)/2;
+    I=m.i0+Qf(w)/ke;
+    Pterm=Vapp*I;
+    Pbatt=Pterm/c.esc;
+    mech=Qf(w)*w;
+    Vb=c.S*c.cellV-c.nM*(Pbatt/Vb)*c.Rpk;
+  }
+  const n=w/(2*PI);
+  const T=Ct*c.rho*n*n*Math.pow(D,4);
+  return {w, rpm:n*60, T, Tg:T/G*1000, I, Pterm, Pbatt, Ibat:Pbatt/Vb, mech,
+          eff: Pterm>0 ? mech/Pterm : 0, Vb, tip: PI*D*n};
+}
+
+function evalSetup(c,m,p){
+  const W=c.auw/1000*G;
+  const full=op(1,c,m,p);
+  const twr=c.nM*full.Tg/c.auw;
+  const res={twr, full, checks:[], status:'grn', thr:null, tf:0, h:null, Ibat_f:c.nM*full.Ibat, Ibat_h:0};
+  const add=(l,t)=>res.checks.push([l,t]);
+  if(c.nM*full.T<W){
+    add('red','Cannot lift the all-up weight even at 100% throttle.');
+    res.status='red'; return res;
+  }
+  let lo=0, hi=1;
+  for(let i=0;i<40;i++){
+    const mid=(lo+hi)/2;
+    if(c.nM*op(mid,c,m,p).T>=W) hi=mid; else lo=mid;
+  }
+  const h=op(hi,c,m,p);
+  const Wh=c.mAh/1000*c.S*c.cellV*c.usable;
+  const Ptot=c.nM*h.Pbatt+c.avion;
+  const tf=Wh*60/Ptot;
+  res.thr=hi; res.h=h; res.tf=tf; res.Ibat_h=c.nM*h.Ibat;
+  const pct=x=>(x*100).toFixed(0)+'%';
+
+  if(twr<1.5) add('red',`Thrust/weight ${twr.toFixed(2)}:1 is below 1.5:1. Sluggish and unsafe.`);
+  else if(twr<2) add('amb',`Thrust/weight ${twr.toFixed(2)}:1 is usable with little reserve. 2:1 or more is recommended.`);
+  else add('grn',`Thrust/weight ${twr.toFixed(2)}:1 gives good reserve.`);
+
+  if(hi>0.95) add('red',`Hover needs ${pct(hi)} throttle, which leaves no headroom.`);
+  else if(hi>0.7) add('red',`Hover at ${pct(hi)} throttle leaves almost no headroom.`);
+  else if(hi>0.55) add('amb',`Hover at ${pct(hi)} throttle leaves limited headroom. The target is about 30–50%.`);
+  else if(hi<0.2) add('amb',`Hover at ${pct(hi)} throttle means the motor is heavily under-loaded. A larger prop is likely more efficient.`);
+  else add('grn',`Hover at ${pct(hi)} throttle is in the efficient band.`);
+
+  if(full.I>m.maxA) add('red',`Full-throttle motor current ${full.I.toFixed(1)} A exceeds the motor max of ${m.maxA} A.`);
+  else if(full.I>0.9*m.maxA) add('amb',`Full-throttle motor current ${full.I.toFixed(1)} A is above 90% of the motor max.`);
+
+  if(full.I>c.escA) add('red',`Full-throttle current ${full.I.toFixed(1)} A exceeds the ESC rating of ${c.escA} A.`);
+  else if(full.I>0.9*c.escA) add('amb','Full-throttle current is above 90% of the ESC rating.');
+
+  if(full.Pterm>m.maxW) add('red',`Full-throttle input ${full.Pterm.toFixed(0)} W exceeds the motor max of ${m.maxW} W.`);
+  else if(full.Pterm>0.9*m.maxW) add('amb','Full-throttle input power is above 90% of the motor max.');
+
+  const cont=c.C*c.mAh/1000;
+  if(res.Ibat_f>cont) add('red',`Full-throttle pack draw ${res.Ibat_f.toFixed(0)} A exceeds the pack's ${cont.toFixed(0)} A (C × capacity).`);
+  else if(res.Ibat_f>0.8*cont) add('amb',`Full-throttle pack draw is above 80% of the pack's ${cont.toFixed(0)} A rating.`);
+
+  if(full.tip>270) add('red',`Prop tip speed ${full.tip.toFixed(0)} m/s is near sonic. Expect efficiency and noise penalties.`);
+  else if(full.tip>230) add('amb',`Prop tip speed ${full.tip.toFixed(0)} m/s is high. Noise and efficiency suffer.`);
+
+  if(tf<3) add('amb',`Hover flight time ${tf.toFixed(1)} min is short.`);
+
+  if(res.checks.some(x=>x[0]==='red')) res.status='red';
+  else if(res.checks.some(x=>x[0]==='amb')) res.status='amb';
+  return res;
+}
+
+function tile(t,v,s){ return `<div class="tile"><span>${t}</span><b>${v}</b>${s?`<small>${s}</small>`:''}</div>`; }
+
+function drawDrone(c,p,at){
+  const rd=Math.min(40,10+p.D*7);
+  const dur=Math.max(0.12,Math.min(1.0,4000/Math.max(at.rpm,1)));
+  const corners=[[-95,-95],[95,-95],[-95,95],[95,95]];
+  const cs=corners.slice(0,c.nM>4?4:Math.max(2,c.nM));
+  const line=cv('--line2'), mut=cv('--mut'), acc=cv('--accent'), bg=cv('--bg'), ink=cv('--ink');
+  let s='';
+  cs.forEach(([x,y])=>{ s+=`<line x1="150" y1="150" x2="${150+x}" y2="${150+y}" stroke="${line}" stroke-width="10" stroke-linecap="round"/>`; });
+  s+=`<rect x="118" y="118" width="64" height="64" rx="2" fill="${ink}"/>`;
+  s+=`<text x="150" y="156" text-anchor="middle" font-family="Inter Tight, sans-serif" font-size="16" font-weight="600" fill="${bg}">${c.auw.toFixed(0)} g</text>`;
+  cs.forEach(([x,y])=>{
+    let blades='';
+    for(let i=0;i<p.B;i++) blades+=`<ellipse cx="${rd*0.5}" cy="0" rx="${rd*0.5}" ry="${rd*0.13}" transform="rotate(${360*i/p.B})" fill="${acc}" opacity="0.8"/>`;
+    const spin=RM?'':`<animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="${dur}s" repeatCount="indefinite"/>`;
+    s+=`<g transform="translate(${150+x},${150+y})"><circle r="${rd+6}" fill="none" stroke="${mut}" stroke-dasharray="3 4" opacity="0.5"/><g>${spin}${blades}</g><circle r="4" fill="${ink}"/></g>`;
+  });
+  $('drone').innerHTML=s;
+}
+
+function drawRotor(p,at,m){
+  const rdv=Math.min(70,10+p.D*11);
+  const load=m.maxA>0 ? at.I/m.maxA*100 : 0;
+  const dur=Math.max(0.12,Math.min(1.0,4000/Math.max(at.rpm,1)));
+  const acc=cv('--accent'), ink=cv('--ink'), mut=cv('--mut'), ok=cv('--ok'), crit=cv('--crit');
+  let blades='';
+  for(let i=0;i<p.B;i++) blades+=`<ellipse cx="${rdv*0.5}" cy="0" rx="${rdv*0.5}" ry="${rdv*0.1}" transform="rotate(${360*i/p.B})" fill="${acc}" opacity="0.85"/>`;
+  const spin=RM?'':`<animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="${dur}s" repeatCount="indefinite"/>`;
+  $('rotor').innerHTML=`
+    <text x="100" y="22" text-anchor="middle" font-family="Inter Tight, sans-serif" font-size="14" font-weight="600" fill="${ink}">${at.Tg.toFixed(0)} g thrust</text>
+    <path d="M100 36 L93 48 L107 48 Z" fill="${acc}"/>
+    <g transform="translate(100,100)"><g>${spin}${blades}</g></g>
+    <rect x="88" y="105" width="24" height="60" rx="2" fill="${mut}"/>
+    <line x1="100" y1="165" x2="100" y2="180" stroke="${mut}" stroke-width="3"/>
+    <text x="100" y="206" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="${ink}">${Math.round(at.rpm).toLocaleString()} RPM</text>
+    <text x="100" y="226" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="${load<80?ok:crit}">Load ${load.toFixed(0)}%</text>`;
+}
+
+function render(){
+  const c=readCfg(), m=motorSpec(), p=propSpec();
+  $('thrOut').textContent=(c.thr*100).toFixed(0)+'%';
+
+  const ev=evalSetup(c,m,p);
+  const at=op(c.thr,c,m,p);
+  const Wh=c.mAh/1000*c.S*c.cellV*c.usable;
+  const Ptot_at=c.nM*at.Pbatt+c.avion;
+  const tAt=Wh*60/Ptot_at;
+
+  const grounded = ev.thr==null || ev.thr>=0.95;
+  $('status').className='pill '+(grounded?'crit':'ok');
+  $('status').textContent = ev.thr==null ? 'Grounded: cannot lift'
+    : grounded ? `Grounded at ${(ev.thr*100).toFixed(0)}% hover`
+    : `Flying at ${(ev.thr*100).toFixed(0)}% hover`;
+  const bat=BATS[+$('batSel').value];
+  $('meta').textContent=`${c.nM}× ${MOTORS[+$('motorSel').value].name} · ${SIZES[+$('sizeSel').value].label} · ${p.B}-blade · ${p.P}" pitch · ${bat.name}`;
+
+  const twrTxt=ev.twr.toFixed(2)+':1';
+  const hovTxt = ev.thr==null ? '—' : (ev.thr*100).toFixed(0)+'%';
+  const tfTxt  = ev.thr==null ? '—' : ev.tf.toFixed(1)+' min';
+  $('sTwr').textContent=twrTxt;
+  $('sHover').textContent = ev.thr==null ? '—' : `${hovTxt} · ${ev.Ibat_h.toFixed(1)} A`;
+  $('sTf').textContent = tfTxt;
+  $('nTwr').textContent=twrTxt; $('nHover').textContent=hovTxt; $('nTf').textContent=tfTxt;
+
+  drawDrone(c,p,at);
+  drawRotor(p,at,m);
+
+  const vClass = ev.status==='grn' ? '' : ev.status==='amb' ? 'amb' : 'red';
+  const vText = ev.thr==null ? 'Cannot lift'
+    : ev.status==='grn' ? 'Good to fly'
+    : ev.status==='amb' ? 'Fly with care'
+    : 'Not safe to fly';
+
+  $('tiles').innerHTML=[
+    tile('Max thrust', (c.nM*full_Tg(c,m,p)).toFixed(0)+' g', 'at 100% throttle'),
+    tile('Current draw', ev.thr==null?'—':ev.Ibat_h.toFixed(1)+' A', ev.thr==null?'':`at ${hovTxt} hover`),
+    tile('Estimated flight time', ev.thr==null?'—':ev.tf.toFixed(1)+' min', `with ${c.mAh} mAh`),
+    `<div class="tile verdict"><span>Verdict</span><div class="vpill ${vClass}">${vText}</div></div>`
+  ].join('');
+
+  $('flags').innerHTML=ev.checks.map(([l,t])=>`<div class="flag ${l}">${t}</div>`).join('');
+
+  scheduleMatrix(c);
+  drawCharts(c,m,p,Wh);
+}
+
+function full_Tg(c,m,p){ return op(1,c,m,p).Tg; }
+
+let matrixTimer=null;
+function scheduleMatrix(c){ clearTimeout(matrixTimer); matrixTimer=setTimeout(()=>renderMatrix(c),120); }
+
+function matrixProps(){
+  const s=SIZES[+$('sizeSel').value], sf=STYLES[+$('styleSel').value].f, out=[];
+  [2,3].forEach(B=>[0.6,0.75,0.9].forEach(r=>{
+    const P=+(s.D*r).toFixed(2);
+    out.push({name:`${P}" · ${B}b`, D:s.D, P, B, sf});
+  }));
+  return out;
+}
+
+function renderMatrix(c){
+  const props=matrixProps(), sel=MOTORS[+$('motorSel').value].name;
+  const pP=num('pP'), pB=num('pB');
+  let html='<table><thead><tr><th class="row">Motor</th>'+props.map(p=>{
+    const on=Math.abs(p.P-pP)<0.01 && p.B===pB;
+    return `<th class="${on?'on':''}">${p.name}</th>`;
+  }).join('')+'</tr></thead><tbody>';
+  let best=null;
+  MOTORS.forEach(mo=>{
+    html+=`<tr class="${mo.name===sel?'sel':''}"><th class="row">${mo.name}</th>`;
+    props.forEach(po=>{
+      const ev=evalSetup(c,mspec(mo),po);
+      if(ev.status!=='red' && (!best||ev.tf>best.tf)) best={tf:ev.tf,m:mo.name,p:po.name,thr:ev.thr,twr:ev.twr};
+      const txt = ev.thr==null ? 'no lift' : `${ev.tf.toFixed(1)}<small>${(ev.thr*100).toFixed(0)}% · ${ev.twr.toFixed(2)}:1</small>`;
+      html+=`<td class="cell ${ev.status}">${txt}</td>`;
+    });
+    html+='</tr>';
+  });
+  html+='</tbody></table>';
+  $('matrixWrap').innerHTML=html;
+  $('best').innerHTML = best
+    ? `<span>Best pairing: <b>${best.m}</b> with <b>${best.p}</b>, ${best.tf.toFixed(1)} min hover at ${(best.thr*100).toFixed(0)}% throttle, thrust/weight ${best.twr.toFixed(2)}:1.</span>`
+    : '<span>No viable pairing in the matrix for these settings.</span>';
+}
+
+function drawCharts(c,m,p,Wh){
+  const xs=[]; for(let i=0;i<=50;i++) xs.push(i/50);
+  const ops=xs.map(t=>op(t,c,m,p));
+  const cont=c.C*c.mAh/1000;
+  const acc=cv('--accent'), mut=cv('--mut');
+  draw('c1',xs,c.thr,[{label:'Thrust',color:acc,ys:ops.map(o=>c.nM*o.Tg)}],'g',{v:c.auw,label:'weight'});
+  draw('c2',xs,c.thr,[{label:'Current',color:acc,ys:ops.map(o=>c.nM*o.Ibat)}],'A',{v:cont,label:'pack limit'});
+  draw('c3',xs,c.thr,[{label:'Efficiency',color:acc,ys:ops.map(o=>o.eff*100)}],'%',null);
+  draw('c4',xs,c.thr,[{label:'Flight time',color:acc,ys:ops.map(o=>Math.min(60,Wh*60/(c.nM*o.Pbatt+c.avion)))}],'min',null);
+}
+
+function draw(id,xs,markX,series,yLabel,hline){
+  const cvs=$(id), dpr=window.devicePixelRatio||1;
+  const W=cvs.clientWidth, H=cvs.clientHeight;
+  cvs.width=W*dpr; cvs.height=H*dpr;
+  const g=cvs.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0);
+  g.clearRect(0,0,W,H);
+  const grid=cv('--line'), mut=cv('--mut'), ink=cv('--ink'), panel=cv('--panel');
+  const pad={l:36,r:10,t:14,b:20}, pw=W-pad.l-pad.r, ph=H-pad.t-pad.b;
+  let ymax=0;
+  series.forEach(s=>s.ys.forEach(v=>{ if(isFinite(v)&&v>ymax) ymax=v; }));
+  if(hline && isFinite(hline.v)) ymax=Math.max(ymax,hline.v);
+  ymax=(ymax||1)*1.12;
+  const xmin=xs[0], xmax=xs[xs.length-1];
+  const X=x=>pad.l+(x-xmin)/(xmax-xmin)*pw;
+  const Y=y=>pad.t+ph-(y/ymax)*ph;
+  g.font='10px Inter, system-ui, sans-serif';
+  g.lineWidth=1;
+  for(let i=0;i<=3;i++){
+    const y=pad.t+ph*i/3;
+    g.strokeStyle=grid; g.beginPath(); g.moveTo(pad.l,y); g.lineTo(W-pad.r,y); g.stroke();
+    g.fillStyle=mut; g.fillText((ymax*(1-i/3)).toFixed(ymax<10?1:0),2,y+3);
+  }
+  g.fillStyle=mut;
+  for(let i=0;i<=4;i++){
+    const x=xmin+(xmax-xmin)*i/4;
+    g.fillText(Math.round(x*100)+'%',X(x)-10,H-5);
+  }
+  if(hline && isFinite(hline.v)){
+    g.save(); g.setLineDash([4,4]); g.strokeStyle=mut;
+    g.beginPath(); g.moveTo(pad.l,Y(hline.v)); g.lineTo(W-pad.r,Y(hline.v)); g.stroke();
+    g.restore();
+    g.fillStyle=mut; g.textAlign='right'; g.fillText(hline.label+' '+hline.v.toFixed(0), W-pad.r, Y(hline.v)-4); g.textAlign='left';
+  }
+  series.forEach(s=>{
+    g.beginPath(); let started=false, lastX=null;
+    xs.forEach((x,i)=>{
+      const y=s.ys[i]; if(!isFinite(y)) return;
+      if(!started){ g.moveTo(X(x),Y(y)); started=true; } else g.lineTo(X(x),Y(y));
+      lastX=X(x);
+    });
+    if(started){
+      g.save(); g.globalAlpha=0.1; g.lineTo(lastX,pad.t+ph); g.lineTo(X(xmin),pad.t+ph); g.closePath(); g.fillStyle=s.color; g.fill(); g.restore();
+    }
+    g.beginPath(); started=false;
+    xs.forEach((x,i)=>{
+      const y=s.ys[i]; if(!isFinite(y)) return;
+      if(!started){ g.moveTo(X(x),Y(y)); started=true; } else g.lineTo(X(x),Y(y));
+    });
+    g.strokeStyle=s.color; g.lineWidth=2; g.stroke();
+
+    const idx=Math.round(markX*(xs.length-1));
+    const my=s.ys[idx];
+    if(isFinite(my)){
+      const mx=X(xs[idx]), my2=Y(my);
+      g.strokeStyle=ink; g.globalAlpha=0.25; g.lineWidth=1;
+      g.beginPath(); g.moveTo(mx,pad.t); g.lineTo(mx,pad.t+ph); g.stroke(); g.globalAlpha=1;
+      g.beginPath(); g.arc(mx,my2,3.5,0,2*PI); g.fillStyle=s.color; g.fill();
+      const txt=my.toFixed(my<10?2:(my<100?1:0));
+      const bw=g.measureText(txt).width+12, bx=Math.min(W-pad.r-bw, Math.max(pad.l, mx-bw/2)), by=Math.max(2,my2-24);
+      g.fillStyle=panel; g.strokeStyle=cv('--line2'); g.fillRect(bx,by,bw,18); g.strokeRect(bx+.5,by+.5,bw-1,17);
+      g.fillStyle=ink; g.fillText(txt, bx+6, by+12);
+    }
+  });
+  g.fillStyle=mut; g.fillText(yLabel, 2, pad.t-4);
+}
+
+init();
+</script>
+</body>
+</html>
